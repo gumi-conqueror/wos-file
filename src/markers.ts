@@ -11,3 +11,11 @@ export function packMarkers(markers: ArrayLike<number>): Uint8Array {
   }
   return bytes;
 }
+
+/** Unpack the fixed WOS marker bitmap in MSB-first order: one 0/1 entry per tick. */
+export function unpackMarkers(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < MARKER_COUNT / 8) throw new RangeError('Expected 6144 bitmap bytes');
+  const markers = new Uint8Array(MARKER_COUNT);
+  for (let i = 0; i < MARKER_COUNT; i++) markers[i] = ((bytes[i >> 3] ?? 0) >> (7 - (i % 8))) & 1;
+  return markers;
+}

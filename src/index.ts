@@ -9,8 +9,8 @@
  *   offset 24  6144 bytes  marker bitmap, 49152 bits, MSB-first per byte
  */
 
-import { MARKER_COUNT as MAX_TICKS, packMarkers } from './markers.js';
-export { MARKER_COUNT, packMarkers } from './markers.js';
+import { MARKER_COUNT as MAX_TICKS, packMarkers, unpackMarkers } from './markers.js';
+export { MARKER_COUNT, packMarkers, unpackMarkers } from './markers.js';
 export const BITMAP_BYTES = MAX_TICKS / 8;
 
 export const WOS_FILE_SIZE = 6168;
@@ -84,13 +84,7 @@ export function readWos(buffer: Uint8Array): WosDoc {
     );
   }
   const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-  const markers = new Uint8Array(MAX_TICKS);
-  for (let byteIndex = 0; byteIndex < BITMAP_BYTES; byteIndex++) {
-    const byte = buffer[WOS_HEADER_SIZE + byteIndex];
-    for (let bit = 0; bit < 8; bit++) {
-      markers[byteIndex * 8 + bit] = (byte & (0x80 >> bit)) !== 0 ? 1 : 0;
-    }
-  }
+  const markers = unpackMarkers(buffer.subarray(WOS_HEADER_SIZE, WOS_HEADER_SIZE + BITMAP_BYTES));
   return {
     bpm: view.getFloat64(0, true),
     shift: view.getFloat64(8, true),

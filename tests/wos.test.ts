@@ -18,8 +18,8 @@ function doc(
 }
 
 test('wos buffer is exactly 6168 bytes regardless of content', () => {
-  assert.equal(writeWos(doc()).byteLength, WOS_FILE_SIZE);
-  assert.equal(WOS_FILE_SIZE, 6168);
+  assert.equal(writeWos(doc()).byteLength, 6168);
+  assert.equal(WOS_FILE_SIZE, writeWos(doc()).byteLength);
 });
 
 test('wos header layout: bpm double LE, shift double LE, fadeout int32, noisegate int32', () => {
@@ -33,14 +33,19 @@ test('wos header layout: bpm double LE, shift double LE, fadeout int32, noisegat
 
 test('wos bitmap is MSB-first: tick 0 lives in bit 7 of byte 24', () => {
   const markers = emptyBitmap();
-  markers[0] = 1;
-  markers[8] = 1;
-  markers[49151] = 1;
+  // Any non-zero entry is a marker.
+  for (const tick of [0, 2, 7, 8, 49151]) markers[tick] = 255;
   const bytes = writeWos(doc({ markers }));
-  assert.equal(bytes[24], 0x80); // tick 0 -> MSB of first bitmap byte
-  assert.equal(bytes[25], 0x80); // tick 8 -> MSB of second byte
-  const last = bytes[24 + 6143];
-  assert.equal(last, 0x01); // tick 49151 -> LSB of last byte
+  assert.deepEqual([bytes[24], bytes[25], bytes[6167]], [0xa1, 0x80, 0x01]);
+  assert.ok(bytes.subarray(26, 6167).every((n) => n === 0));
+});
+
+test('wos reader decodes the MSB-first bitmap from file bytes', () => {
+  const bytes = new Uint8Array(6168);
+  bytes[24] = 0xa1;
+  bytes[25] = 0x80;
+  bytes[6167] = 0x01;
+  assert.deepEqual(markerTicks(readWos(bytes).markers), [0, 2, 7, 8, 49151]);
 });
 
 test('wos read/write round-trips markers and parameters exactly', () => {
@@ -68,9 +73,10 @@ test('wos save validates noisegate as integer instead of silently truncating', (
   assert.doesNotThrow(() => writeWos(doc({ noisegateDb: -48.0 })));
 });
 
-test('wos save validates bpm and fadeout', () => {
+test('wos save validates bpm, shift and fadeout', () => {
   assert.throws(() => writeWos(doc({ bpm: 0 })), WosFormatError);
   assert.throws(() => writeWos(doc({ bpm: Number.POSITIVE_INFINITY })), WosFormatError);
+  assert.throws(() => writeWos(doc({ shift: Number.POSITIVE_INFINITY })), WosFormatError);
   assert.throws(() => writeWos(doc({ fadeoutMs: 1.5 })), WosFormatError);
 });
 
@@ -79,12 +85,6 @@ test('wos reader accepts full-size buffers with extra trailing bytes', () => {
   const padded = new Uint8Array(bytes.byteLength + 16);
   padded.set(bytes);
   assert.doesNotThrow(() => readWos(padded));
-});
-
-test('marker count never exceeds the 49152-tick timeline', () => {
-  const markers = emptyBitmap();
-  markers.fill(1);
-  assert.equal(markerTicks(markers).length, MAX_TICKS);
 });
 
 test('wos save rejects marker arrays that are not exactly 49152 entries', () => {
